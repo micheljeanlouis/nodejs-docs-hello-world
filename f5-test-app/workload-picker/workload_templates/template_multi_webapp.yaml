@@ -1,0 +1,56 @@
+---
+# For playbooks/10_provision_azure_workload.yaml.
+# Backend paths and query strings are forwarded unchanged.
+location: canadacentral
+
+workloadCommonName: my-multi-webapp
+
+workload_North_South_rules:
+  - sourceIP: 0.0.0.0/0
+    sourcePort: any
+    destIP: 0.0.0.0/0
+    destPort: auto
+    protocol: tcp
+    rulesno: "1"
+    vlan: external
+
+application:
+  type: routes
+  public_hostname: app.example.com
+  backend_ca_file: /Common/ca-bundle.crt
+  # The names and paths below are examples. Name each route for the application
+  # component it serves, and set path_prefix to the URL path you want to expose.
+  routes:
+    - name: titiler
+      path_prefix: /titiler/
+      backend:
+        type: webapp
+        resource_group: REPLACE_WITH_TITILER_RESOURCE_GROUP
+        webapp_name: REPLACE_WITH_TITILER_WEBAPP_NAME
+        private_dns:
+          source_resource_group: REPLACE_WITH_SOURCE_RESOURCE_GROUP
+          source_subscription_id: REPLACE_WITH_SOURCE_SUBSCRIPTION_ID
+    - name: highcharts
+      path_prefix: /highcharts/
+      backend:
+        type: webapp
+        resource_group: REPLACE_WITH_HIGHCHARTS_RESOURCE_GROUP
+        webapp_name: REPLACE_WITH_HIGHCHARTS_WEBAPP_NAME
+        private_dns:
+          source_resource_group: REPLACE_WITH_SOURCE_RESOURCE_GROUP
+          source_subscription_id: REPLACE_WITH_SOURCE_SUBSCRIPTION_ID
+    - name: files
+      path_prefix: /files
+      backend:
+        type: fqdn
+        # Hostname only: do not include a path or SAS token.
+        fqdn: REPLACE_WITH_STORAGE_ACCOUNT.blob.core.windows.net
+    - name: default
+      path_prefix: /
+      backend:
+        type: webapp
+        resource_group: REPLACE_WITH_DEFAULT_RESOURCE_GROUP
+        webapp_name: REPLACE_WITH_DEFAULT_WEBAPP_NAME
+        private_dns:
+          source_resource_group: REPLACE_WITH_SOURCE_RESOURCE_GROUP
+          source_subscription_id: REPLACE_WITH_SOURCE_SUBSCRIPTION_ID

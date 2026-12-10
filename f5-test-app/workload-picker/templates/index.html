@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workload YAML picker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}">
+  <script defer src="{{ url_for('static', filename='picker.js') }}"></script>
+</head>
+<body>
+  <main>
+    <h1>Workload YAML picker</h1>
+    <p>Choose what to publish, then preview and download the workload YAML. This page does not run Ansible or deploy resources.</p>
+    <noscript><p>Enable JavaScript to use the picker.</p></noscript>
+    <form id="workload" method="post" action="{{ url_for('generate') }}" data-max-rows="{{ max_rows }}">
+      <fieldset>
+        <legend>Workload</legend>
+        <label>What do you want to publish?
+          <select name="workload_type" required>
+            <option value="">Select a workload type</option>
+            {% for kind, (label, filename) in workloads.items() %}
+            <option value="{{ kind }}" data-template="{{ filename }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <p id="selected-template" aria-live="polite"></p>
+        <div class="fields">
+          <label>Experiment Name <input name="client_name" required pattern="[a-z][a-z0-9\-]{0,39}" placeholder="replace-with-experiment-name"><small>1 to 40 characters. Start with a lowercase letter; use only lowercase letters, numbers, and hyphens.</small></label>
+          <label>Public hostname <input name="public_hostname" required placeholder="app.example.com"></label>
+          <label>Azure region
+            <select name="location" required>
+              {% for value, label in regions.items() %}
+              <option value="{{ value }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Client source IPv4 address or CIDR <input name="source_ip" required value="0.0.0.0/0"><small>0.0.0.0/0 allows all IPv4 sources. Restrict this if appropriate.</small></label>
+        </div>
+      </fieldset>
+
+      <fieldset data-types="container_app webapp" hidden disabled>
+        <legend>Azure application</legend>
+        <div class="fields">
+          <label>Application name <input name="app_name" required><small>Use the existing Container App name, or choose a globally unique name for a new Web App.</small></label>
+          <label>Application resource group <input name="resource_group" required></label>
+          <label>Private DNS source resource group <input name="dns_group" required></label>
+          <label>Private DNS source subscription ID <input name="dns_subscription" required></label>
+          <label>Backend TLS hostname <input name="azure_tls_name" required><small>Enter the hostname covered by the backend certificate.</small></label>
+          <label>Backend Host header (optional) <input name="backend_host"></label>
+        </div>
+      </fieldset>
+      <fieldset data-types="webapp" hidden disabled>
+        <legend>New Web App settings</legend>
+        <div class="fields">
+          <label>App Service plan SKU <input name="sku" required value="B1"></label>
+          <label>Container image <input name="image" required value="nginxinc/nginx-unprivileged:stable-alpine"></label>
+          <label>Container port <input name="web_port" type="number" min="1" max="65535" required value="8080"></label>
+          <label>BIG-IP outbound public IPv4 address <input name="egress_ip" required></label>
+        </div>
+      </fieldset>
+      <fieldset data-types="docker_swarm" hidden disabled>
+        <legend>Docker Swarm backend</legend>
+        <div class="fields">
+          <label>Swarm node IPv4 address <input name="server_ip" required></label>
+          <label>Swarm published port <input name="swarm_port" type="number" min="1" max="65535" required></label>
+          <label>Backend Host header (optional) <input name="backend_host"></label>
+        </div>
+      </fieldset>
+      <fieldset data-types="ip_pool" hidden disabled>
+        <legend>IP pool settings</legend>
+        <label>Where should client TLS terminate?
+          <select name="ssl_mode">
+            <option value="offload">On BIG-IP (offload)</option>
+            <option value="passthrough">On the backend (passthrough)</option>
+          </select>
+        </label>
+        <p id="passthrough-note" hidden>Use each backend's TLS port. The backend must serve the public hostname's certificate. The TCP monitor is selected automatically.</p>
+        <fieldset id="offload-settings" class="nested">
+          <legend>BIG-IP to backend</legend>
+          <div class="fields">
+            <label>Backend protocol
+              <select name="pool_protocol">
+                <option value="http">HTTP</option>
+                <option value="https-verify">HTTPS, verify certificate</option>
+                <option value="https-insecure">HTTPS, skip verification (self-signed)</option>
+              </select>
+            </label>
+            <label id="pool-tls-label" hidden>Backend TLS hostname
+              <input name="pool_tls_name"><small>Required when verifying the certificate; otherwise optional SNI.</small>
+            </label>
+            <label>Health monitor
+              <select name="monitor">
+                <option value="tcp">TCP</option>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+              </select>
+            </label>
+            <label>Backend Host header (optional) <input name="backend_host"></label>
+          </div>
+        </fieldset>
+        <div id="members"></div>
+        <button type="button" data-add="members">Add pool member</button>
+      </fieldset>
+      <fieldset data-types="routes" hidden disabled>
+        <legend>Path-based routes</legend>
+        <p>Name each route after the application component it serves. Use unique paths and exactly one <code>/</code> default route. For a single existing Web App, use only that default route.</p>
+        <div id="routes"></div>
+        <button type="button" data-add="routes">Add route</button>
+      </fieldset>
+
+      <button type="submit" id="preview-button" disabled>Preview YAML</button>
+      <p id="error" role="alert" tabindex="-1" hidden></p>
+    </form>
+    <section id="result" hidden aria-labelledby="result-title">
+      <h2 id="result-title" tabindex="-1">Workload YAML</h2>
+      <a id="download">Download YAML</a>
+      <pre id="preview"></pre>
+    </section>
+  </main>
+
+  <template id="members-row">
+    <fieldset data-row class="nested">
+      <legend>Pool member</legend>
+      <div class="fields">
+        <label>Member name <input name="name" required></label>
+        <label>Member IPv4 address <input name="address" required></label>
+        <label>Member port <input name="port" type="number" min="1" max="65535" required></label>
+      </div>
+      <button type="button" data-remove>Remove pool member</button>
+    </fieldset>
+  </template>
+  <template id="routes-row">
+    <fieldset data-row class="nested">
+      <legend>Route</legend>
+      <div class="fields">
+        <label>Component name <input name="name" required pattern="[a-z][a-z0-9\-]{0,39}"></label>
+        <label>Path prefix <input name="path_prefix" required placeholder="/api/"></label>
+        <label>Backend type
+          <select name="backend_type">
+            <option value="webapp">Existing Azure Web App</option>
+            <option value="fqdn">HTTPS hostname</option>
+          </select>
+        </label>
+        <label>Backend port <input name="port" type="number" min="1" max="65535" required value="443"></label>
+      </div>
+      <fieldset data-backend="webapp" class="fields nested">
+        <legend>Existing Azure Web App settings</legend>
+        <label>Web App name <input name="webapp_name" required></label>
+        <label>Web App resource group <input name="resource_group" required></label>
+        <label>Private DNS source resource group <input name="dns_group" required></label>
+        <label>Private DNS source subscription ID <input name="dns_subscription" required></label>
+      </fieldset>
+      <fieldset data-backend="fqdn" class="nested" hidden disabled>
+        <legend>HTTPS backend settings</legend>
+        <label>Hostname only (no URL, path, or SAS token) <input name="fqdn" required></label>
+      </fieldset>
+      <button type="button" data-remove>Remove route</button>
+    </fieldset>
+  </template>
+</body>
+</html>

@@ -1,0 +1,47 @@
+---
+# For playbooks/10_provision_azure_workload.yaml.
+# Creates a Linux App Service plan and Web App, then publishes it through BIG-IP.
+
+location: canadacentral
+
+workloadCommonName: my-webapp
+
+workload_North_South_rules:
+  - sourceIP: 0.0.0.0/0
+    sourcePort: any
+    destIP: 0.0.0.0/0
+    destPort: auto
+    protocol: tcp
+    rulesno: "1"
+    vlan: external
+
+application:
+  type: webapp
+  resource_group: REPLACE_WITH_WEBAPP_RESOURCE_GROUP
+  # Resource group holding the app's private DNS record (A record for backend_tls_name).
+  private_dns:
+    source_resource_group: REPLACE_WITH_PRIVATE_DNS_SOURCE_RESOURCE_GROUP
+    # Subscription holding the app's private DNS zone (not the environment's subscription).
+    source_subscription_id: REPLACE_WITH_PRIVATE_DNS_SOURCE_SUBSCRIPTION_ID
+  public_hostname: app.example.com
+  backend_ca_file: /Common/ca-bundle.crt
+  health_path: /
+  expected_status: 200
+
+  service_plan:
+    sku: B1
+    number_of_workers: 1
+
+  webapp:
+    name: REPLACE_WITH_GLOBALLY_UNIQUE_WEBAPP_NAME
+    always_on: true
+    container_settings:
+      name: nginxinc/nginx-unprivileged:stable-alpine
+    app_settings:
+      WEBSITES_PORT: "8080"
+
+  access_rules:
+    - name: allow-f5-egress
+      action: Allow
+      ip_address: REPLACE_WITH_F5_OUTBOUND_PUBLIC_IP/32
+      priority: 100

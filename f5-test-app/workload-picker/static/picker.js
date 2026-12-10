@@ -1,0 +1,153 @@
+"use strict";
+
+const form = document.querySelector("#workload");
+const workloadType = form.elements.namedItem("workload_type");
+const previewButton = document.querySelector("#preview-button");
+const result = document.querySelector("#result");
+const errorMessage = document.querySelector("#error");
+const members = document.querySelector("#members");
+const routes = document.querySelector("#routes");
+const sslMode = form.elements.namedItem("ssl_mode");
+const poolProtocol = form.elements.namedItem("pool_protocol");
+const tlsName = form.elements.namedItem("pool_tls_name");
+const monitor = form.elements.namedItem("monitor");
+const download = document.querySelector("#download");
+let revision = 0;
+
+function toggleFieldset(fieldset, enabled) {
+  fieldset.hidden = !enabled;
+  fieldset.disabled = !enabled;
+}
+
+function showWorkload() {
+  for (const fieldset of form.querySelectorAll("[data-types]")) {
+    toggleFieldset(fieldset, fieldset.dataset.types.split(" ").includes(workloadType.value));
+  }
+  const filename = workloadType.selectedOptions[0].dataset.template;
+  document.querySelector("#selected-template").textContent = filename ? `Template: ${filename}` : "";
+  previewButton.disabled = !filename;
+}
+
+function showPoolSettings() {
+  const offload = sslMode.value === "offload";
+  const https = poolProtocol.value !== "http";
+  toggleFieldset(document.querySelector("#offload-settings"), offload);
+  document.querySelector("#passthrough-note").hidden = offload;
+  document.querySelector("#pool-tls-label").hidden = !https;
+  tlsName.disabled = !https;
+  tlsName.required = poolProtocol.value === "https-verify";
+  for (const option of monitor.options) {
+    option.disabled = option.value !== "tcp" && option.value !== (https ? "https" : "http");
+    option.hidden = option.disabled;
+  }
+  if (!monitor.selectedOptions[0] || monitor.selectedOptions[0].disabled) monitor.value = "tcp";
+}
+
+function showRouteBackend(row) {
+  const type = row.querySelector("[name=backend_type]").value;
+  for (const fieldset of row.querySelectorAll("[data-backend]")) {
+    toggleFieldset(fieldset, fieldset.dataset.backend === type);
+  }
+}
+
+function updateRows(list) {
+  const label = list === routes ? "Route" : "Pool member";
+  for (const [index, row] of Array.from(list.children).entries()) {
+    row.querySelector("legend").textContent = `${label} ${index + 1}`;
+    const removeButton = row.querySelector("[data-remove]");
+    removeButton.disabled = list.children.length === 1;
+    removeButton.setAttribute("aria-label", `Remove ${label.toLowerCase()} ${index + 1}`);
+  }
+  form.querySelector(`[data-add=${list.id}]`).disabled = list.children.length >= Number(form.dataset.maxRows);
+}
+
+function addRow(list, defaults = {}) {
+  const fragment = document.querySelector(`#${list.id}-row`).content.cloneNode(true);
+  const row = fragment.firstElementChild;
+  for (const [name, value] of Object.entries(defaults)) row.querySelector(`[name="${name}"]`).value = value;
+  if (list === routes) showRouteBackend(row);
+  list.append(fragment);
+  updateRows(list);
+  return row;
+}
+
+function invalidatePreview() {
+  revision += 1;
+  if (download.hasAttribute("href")) {
+    URL.revokeObjectURL(download.href);
+    download.removeAttribute("href");
+  }
+  result.hidden = true;
+  errorMessage.hidden = true;
+}
+
+form.addEventListener("input", invalidatePreview);
+form.addEventListener("change", (event) => {
+  if (event.target === workloadType) showWorkload();
+  if (event.target === poolProtocol || event.target === sslMode) showPoolSettings();
+  if (event.target.name === "backend_type") showRouteBackend(event.target.closest("[data-row]"));
+  invalidatePreview();
+});
+
+form.addEventListener("click", (event) => {
+  const add = event.target.closest("[data-add]");
+  const remove = event.target.closest("[data-remove]");
+  if (add) {
+    addRow(document.getElementById(add.dataset.add)).querySelector("input").focus();
+  } else if (remove) {
+    const row = remove.closest("[data-row]");
+    const list = row.parentElement;
+    const nextFocus = (row.nextElementSibling || row.previousElementSibling).querySelector("input");
+    row.remove();
+    updateRows(list);
+    nextFocus.focus();
+  } else {
+    return;
+  }
+  invalidatePreview();
+});
+
+function collectFields(scope, include) {
+  return Object.fromEntries(
+    Array.from(scope.querySelectorAll("[name]:not(:disabled)"))
+      .filter(include)
+      .map((field) => [field.name, field.value]),
+  );
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  invalidatePreview();
+  const submittedRevision = revision;
+  const values = collectFields(form, (field) => !field.closest("[data-row]"));
+  if (values.workload_type === "ip_pool") values.members = Array.from(members.children, (row) => collectFields(row, () => true));
+  if (values.workload_type === "routes") values.routes = Array.from(routes.children, (row) => collectFields(row, () => true));
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(values),
+    });
+    if (!response.headers.get("Content-Type")?.includes("application/json")) {
+      throw new Error(`YAML generation failed (HTTP ${response.status}).`);
+    }
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
+    if (submittedRevision !== revision) return;
+    download.href = URL.createObjectURL(new Blob([body.yaml], {type: "application/yaml"}));
+    download.download = body.filename;
+    document.querySelector("#preview").textContent = body.yaml;
+    result.hidden = false;
+    document.querySelector("#result-title").focus();
+  } catch (error) {
+    if (submittedRevision !== revision) return;
+    errorMessage.textContent = error.message;
+    errorMessage.hidden = false;
+    errorMessage.focus();
+  }
+});
+
+addRow(members);
+addRow(routes, {name: "default", path_prefix: "/"});
+showPoolSettings();
+showWorkload();

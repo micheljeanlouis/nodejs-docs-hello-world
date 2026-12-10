@@ -1,0 +1,36 @@
+---
+# For playbooks/10_provision_azure_workload.yaml.
+# The pool members must already be running and reachable from BIG-IP.
+
+location: canadacentral
+
+workloadCommonName: my-app
+
+workload_North_South_rules:
+  - sourceIP: 0.0.0.0/0
+    sourcePort: any
+    destIP: 0.0.0.0/0
+    destPort: auto
+    protocol: tcp
+    rulesno: "1"
+    vlan: external
+
+application:
+  type: ip_pool
+  public_hostname: app.example.com
+  # Backend speaks HTTPS on 443 with a self-signed cert, so BIG-IP does not
+  # verify it (serverssl insecure). Set backend_tls_verify: true to validate it.
+  backend_tls_verify: false
+  # Sent as SNI to the backend. Required when backend_tls_verify is true.
+  backend_tls_name: REPLACE_WITH_BACKEND_TLS_NAME
+  backend_port: 443
+  monitor_type: https
+  # Optional when the backend expects a different HTTP Host header:
+  # backend_host: backend.example.com
+  pool_members:
+    - name: web-01
+      address: REPLACE_WITH_BACKEND_IP
+      port: 443
+    - name: web-02
+      address: REPLACE_WITH_BACKEND_IP
+      port: 443

@@ -1,0 +1,25 @@
+---
+# For playbooks/10_provision_azure_workload.yaml.
+# The Swarm service/image must already be deployed and reachable from BIG-IP.
+
+location: canadacentral
+
+# Replace with the actual client name, using lowercase letters, digits, and hyphens.
+workloadCommonName: replace-with-client-name
+
+workload_North_South_rules:
+  - sourceIP: 0.0.0.0/0
+    sourcePort: any
+    destIP: 0.0.0.0/0
+    destPort: auto
+    protocol: tcp
+    rulesno: "1"
+    vlan: external
+
+application:
+  type: docker_swarm
+  server_ip: REPLACE_WITH_REACHABLE_SWARM_NODE_IP
+  public_hostname: app.example.com
+  backend_port: REPLACE_WITH_SWARM_PUBLISHED_PORT
+  # Optional if the app expects a different HTTP Host header:
+  # backend_host: app.example.com
