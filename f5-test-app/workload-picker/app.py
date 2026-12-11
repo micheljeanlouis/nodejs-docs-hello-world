@@ -9,7 +9,7 @@ from flask import Flask, render_template, request
 WORKLOADS = {
     "container_app": ("Existing Azure Container App", "template_container_app.yaml"),
     "docker_swarm": ("Existing Docker Swarm service", "template_docker_swarm.yaml"),
-    "webapp": ("Create a new Azure Web App", "template_webapp.yaml"),
+    "webapp": ("Azure Web App (YAML only; deploy separately)", "template_webapp.yaml"),
     "routes": ("Existing Web Apps or HTTPS hostnames", "template_multi_webapp.yaml"),
     "ip_pool": ("Existing backend IP addresses and ports", "template_ip_pool.yaml"),
 }
