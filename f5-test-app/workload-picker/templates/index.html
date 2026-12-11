@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workload YAML picker</title>
+  <title>Azure F5 Workload YAML Creator</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}">
   <script defer src="{{ url_for('static', filename='picker.js') }}"></script>
 </head>
 <body>
   <main>
-    <h1>Workload YAML picker</h1>
+    <h1>Azure F5 Workload YAML Creator</h1>
     <p>Choose what to publish, then preview and download the workload YAML. This page does not run Ansible or deploy resources.</p>
     <noscript><p>Enable JavaScript to use the picker.</p></noscript>
     <form id="workload" method="post" action="{{ url_for('generate') }}" data-max-rows="{{ max_rows }}">
