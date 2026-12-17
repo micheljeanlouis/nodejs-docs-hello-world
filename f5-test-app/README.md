@@ -32,6 +32,8 @@ cd workload-picker
 ```
 
 Open http://127.0.0.1:8081/. Google Cloud is not yet supported.
+**Existing Azure Web App** generates BIG-IP publishing configuration without
+creating or modifying the Web App or its App Service plan.
 Azure paths can target Web Apps, Storage, Container Instances, Container Apps,
 or HTTPS hostnames. For private DNS, choose either a source zone or a private
 endpoint ID and specify the hub DNS destination; FQDN routes may also use an

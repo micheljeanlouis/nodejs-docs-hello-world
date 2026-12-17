@@ -73,11 +73,15 @@ class PickerTest(unittest.TestCase):
         swarm = self.workload("docker_swarm", "docker_swarm", server_ip="192.0.2.10", swarm_port="8080")
         self.assertEqual(swarm["server_ip"], "192.0.2.10")
         self.assertEqual(swarm["backend_port"], 8080)
-        webapp = self.workload(
-            "webapp", "webapp", **AZURE, sku="B1", image="nginx:latest", web_port="8080", egress_ip="192.0.2.11",
-        )
-        self.assertEqual(webapp["webapp"]["app_settings"]["WEBSITES_PORT"], "8080")
-        self.assertEqual(webapp["access_rules"][0]["ip_address"], "192.0.2.11/32")
+
+    def test_existing_webapp_omits_provisioning_configuration(self):
+        webapp = self.workload("webapp", "webapp", **AZURE, backend_host="app.azurewebsites.net")
+        self.assertIs(webapp["manage"], False)
+        self.assertEqual(webapp["webapp"], {"name": AZURE["app_name"]})
+        self.assertEqual(webapp["backend_host"], "app.azurewebsites.net")
+        self.assertEqual(webapp["backend_tls_name"], AZURE["azure_tls_name"])
+        self.assertNotIn("service_plan", webapp)
+        self.assertNotIn("access_rules", webapp)
 
     def test_ip_pool_tls_modes(self):
         insecure = self.workload(

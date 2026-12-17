@@ -52,7 +52,7 @@
       <fieldset data-types="container_app webapp" hidden disabled>
         <legend>Azure application</legend>
         <div class="fields">
-          <label>Application name <input name="app_name" required><small>Use the existing Container App name, or choose a globally unique name for a new Web App.</small></label>
+          <label>Application name <input name="app_name" required><small>Enter the name of the existing Azure application.</small></label>
           <label>Application resource group <input name="resource_group" required></label>
           <label>Backend TLS hostname <input name="azure_tls_name" required><small>Enter the hostname covered by the backend certificate.</small></label>
           <label>Backend header (HTTP Host, optional) <input name="backend_host"></label>
@@ -85,15 +85,6 @@
           <legend>Source private endpoint</legend>
           <label>Private endpoint resource ID <input name="private_endpoint_id" required></label>
         </fieldset>
-      </fieldset>
-      <fieldset data-types="webapp" hidden disabled>
-        <legend>New Web App settings</legend>
-        <div class="fields">
-          <label>App Service plan SKU <input name="sku" required value="B1"></label>
-          <label>Container image <input name="image" required value="nginxinc/nginx-unprivileged:stable-alpine"></label>
-          <label>Container port <input name="web_port" type="number" min="1" max="65535" required value="8080"></label>
-          <label>BIG-IP outbound public IPv4 address <input name="egress_ip" required></label>
-        </div>
       </fieldset>
       <fieldset data-types="docker_swarm" hidden disabled>
         <legend>Docker Swarm backend</legend>

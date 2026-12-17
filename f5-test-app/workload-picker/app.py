@@ -11,7 +11,7 @@ from validation import InvalidInput, require_unique, row_context
 WORKLOADS = {
     "container_app": ("Existing Azure Container App", "template_container_app.yaml"),
     "docker_swarm": ("Existing Docker Swarm service", "template_docker_swarm.yaml"),
-    "webapp": ("Azure Web App (YAML only; deploy separately)", "template_webapp.yaml"),
+    "webapp": ("Existing Azure Web App", "template_webapp.yaml"),
     "routes": ("Path routing to existing backends", "template_multi_webapp.yaml"),
     "ip_pool": ("Existing backend IP addresses and ports", "template_ip_pool.yaml"),
 }
@@ -217,13 +217,6 @@ def build_workload(values):
             application["container_app"]["name"] = text(values, "app_name", "Container App name", r"[a-z0-9-]{2,32}")
         else:
             application["webapp"]["name"] = text(values, "app_name", "Web App name", r"[a-zA-Z0-9-]{2,60}")
-            application["service_plan"]["sku"] = text(values, "sku", "App Service plan SKU", r"[A-Za-z0-9]+")
-            application["webapp"]["container_settings"]["name"] = text(
-                values, "image", "container image reference", r"[a-zA-Z0-9][a-zA-Z0-9._:/@-]*"
-            )
-            application["webapp"]["app_settings"]["WEBSITES_PORT"] = str(port(values, "web_port", "container port"))
-            egress_ip = ipv4(values, "egress_ip", "BIG-IP outbound public IPv4 address")
-            application["access_rules"][0]["ip_address"] = f"{egress_ip}/32"
     elif kind == "docker_swarm":
         application["server_ip"] = ipv4(values, "server_ip", "Swarm node IPv4 address")
         application["backend_port"] = port(values, "swarm_port", "Swarm published port")
