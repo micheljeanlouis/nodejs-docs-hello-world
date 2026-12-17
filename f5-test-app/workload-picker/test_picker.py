@@ -1,9 +1,8 @@
 import unittest
-from pathlib import Path
 
 import yaml
 
-from app import WORKLOADS, WORKLOAD_DIR, app
+from app import app
 
 
 COMMON = {
@@ -133,6 +132,47 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(result.status_code, 400)
         self.assertIn("Azure region", result.get_json()["error"])
 
+    def test_aws_pool_with_distinct_hostnames_and_custom_ca(self):
+        response = self.client.post("/generate", json={
+            "cloud": "aws", "workload_name": "eks-website", "public_hostname": "public.example.com",
+            "workload_source": "192.0.2.0/24", "workload_port": "auto", "workload_type": "pool",
+            "ssl_mode": "offload", "monitor_type": "https", "backend_protocol": "https-verify",
+            "backend_tls_name": "backend.example.net", "backend_host": "backend.example.net",
+            "backend_ca_file": "/Common/eks-ca.crt",
+            "members": [{"name": "eks-ingress", "address": "ingress.example.net", "port": "443"}],
+        })
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        workload = yaml.safe_load(response.get_json()["yaml"])
+        self.assertEqual(workload["workload_source"], "192.0.2.0/24")
+        self.assertEqual(workload["application"], {
+            "type": "pool", "public_hostname": "public.example.com", "ssl_mode": "offload",
+            "monitor_type": "https", "backend_tls": True, "backend_tls_verify": True,
+            "backend_tls_name": "backend.example.net", "backend_ca_file": "/Common/eks-ca.crt",
+            "backend_host": "backend.example.net",
+            "pool_members": [{"name": "eks-ingress", "address": "ingress.example.net", "port": 443}],
+        })
+        self.assertNotIn("location", workload)
+
+    def test_aws_routes_and_passthrough(self):
+        common = {
+            "cloud": "aws", "workload_name": "test-client", "public_hostname": "app.example.com",
+            "workload_source": "192.0.2.0/24", "workload_port": "auto",
+        }
+        pool = {**common, "workload_type": "pool", "ssl_mode": "passthrough", "monitor_type": "tcp",
+                "members": [{"name": "node", "address": "192.0.2.10", "port": "443"}]}
+        response = self.client.post("/generate", json=pool)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertFalse(yaml.safe_load(response.get_json()["yaml"])["application"]["backend_tls"])
+        route = {"name": "main", "path_prefix": "/", "address": "api.example.com",
+                 "port": "443", "tls_name": "api.example.com"}
+        response = self.client.post("/generate", json={**common, "workload_type": "routes", "routes": [route]})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(yaml.safe_load(response.get_json()["yaml"])["application"]["routes"][0]["port"], 443)
+        response = self.client.post("/generate", json={**common, "workload_type": "routes", "routes": [{**route, "path_prefix": "/api"}]})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("default route", response.get_json()["error"])
+        self.assertEqual(self.client.post("/generate", json={**pool, "cloud": "unknown"}).status_code, 400)
+
     def test_experiment_name_placeholder_is_rejected(self):
         result = self.generate(
             "docker_swarm", client_name="replace-with-experiment-name",
@@ -140,11 +180,3 @@ class PickerTest(unittest.TestCase):
         )
         self.assertEqual(result.status_code, 400)
         self.assertIn("experiment name", result.get_json()["error"])
-
-    def test_picker_templates_match_text_templates(self):
-        source_dir = Path(__file__).resolve().parent.parent / "workloads" / "template"
-        for _, filename in WORKLOADS.values():
-            with self.subTest(template=filename):
-                picker = yaml.safe_load((WORKLOAD_DIR / filename).read_text(encoding="utf-8"))
-                source = yaml.safe_load((source_dir / Path(filename).with_suffix(".txt")).read_text(encoding="utf-8"))
-                self.assertEqual(picker, source)

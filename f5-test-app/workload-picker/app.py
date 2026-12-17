@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 from flask import Flask, render_template, request
 
+import aws_picker
 
 WORKLOADS = {
     "container_app": ("Existing Azure Container App", "template_container_app.yaml"),
@@ -215,9 +216,20 @@ def index():
     return render_template("index.html", workloads=WORKLOADS, regions=REGIONS, max_rows=MAX_ROWS)
 
 
+@app.get("/aws")
+def aws_index():
+    return render_template("aws.html", max_rows=MAX_ROWS)
+
+
 @app.post("/generate")
 def generate():
     try:
-        return build_workload(request.get_json(silent=True))
-    except InvalidInput as error:
+        values = request.get_json(silent=True)
+        cloud = values.get("cloud", "azure") if isinstance(values, dict) else "azure"
+        if cloud == "aws":
+            return aws_picker.build_workload(values)
+        if cloud != "azure":
+            raise InvalidInput("Select a valid cloud.")
+        return build_workload(values)
+    except (InvalidInput, aws_picker.InvalidInput) as error:
         return {"error": str(error)}, 400

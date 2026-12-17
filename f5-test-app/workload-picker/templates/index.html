@@ -3,15 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azure F5 workload YAML creator</title>
+  <title>F5 workload YAML creator</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}">
   <script defer src="{{ url_for('static', filename='picker.js') }}"></script>
 </head>
 <body>
   <main>
-    <h1>Azure F5 workload YAML creator</h1>
+    <h1>F5 workload YAML creator</h1>
     <p>Generate YAML to publish an application or multi-component workload through BIG-IP, with path-based routing to different backends. Choose a workload, enter its settings, and preview or download the configuration. Run Ansible separately to provision or configure resources.</p>
     <noscript><p>Enable JavaScript to use the picker.</p></noscript>
+    <label>Cloud
+      <select id="cloud">
+        <option value="azure">Azure</option>
+        <option value="aws">AWS</option>
+        <option value="gcp" disabled>Google Cloud (coming later)</option>
+      </select>
+    </label>
+    <iframe id="aws-picker" title="AWS workload picker" src="{{ url_for('aws_index') }}" hidden></iframe>
+    <div id="azure-picker">
     <form id="workload" method="post" action="{{ url_for('generate') }}" data-max-rows="{{ max_rows }}">
       <fieldset>
         <legend>Workload</legend>
@@ -113,9 +122,10 @@
     </form>
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1">Workload YAML</h2>
-      <a id="download">Download YAML</a>
       <pre id="preview"></pre>
     </section>
+    <button type="button" id="download" disabled>Download YAML</button>
+    </div>
   </main>
 
   <template id="members-row">

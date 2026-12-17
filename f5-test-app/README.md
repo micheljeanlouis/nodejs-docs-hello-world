@@ -19,6 +19,20 @@ For private App Service endpoints, use each app's Azure hostname for the backend
 Host header and TLS SNI, and resolve it to its private endpoint. Configure F5
 health probes to use `/health` and the corresponding hostname.
 
+## Workload YAML creator
+
+The workload picker generates Azure or AWS workload YAML locally; it does not
+connect to a cloud or deploy resources. From `f5-test-app`, run:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r workload-picker/requirements.txt
+cd workload-picker
+../.venv/bin/waitress-serve --listen=127.0.0.1:8081 app:app
+```
+
+Open http://127.0.0.1:8081/. Google Cloud is not yet supported.
+
 ## Deployed test environment
 
 The three apps use the existing `scsx-jeanlouism-hello-plan` B1 plan in Canada

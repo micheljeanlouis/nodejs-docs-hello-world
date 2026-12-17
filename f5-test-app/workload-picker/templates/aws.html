@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AWS workload picker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}">
+  <script defer src="{{ url_for('static', filename='aws.js') }}"></script>
+</head>
+<body>
+  <main>
+    <h2>AWS workload</h2>
+    <p>Publish existing EC2, ECS, EKS ingress, Elastic Beanstalk, App Runner, or other reachable IPv4 or DNS backends. This picker generates YAML; it does not deploy resources.</p>
+    <form id="aws-form" data-max-rows="{{ max_rows }}" action="{{ url_for('generate') }}">
+      <fieldset>
+        <legend>Public workload</legend>
+        <div class="fields">
+          <label>Workload name <input name="workload_name" placeholder="my-app" required></label>
+          <label>Public hostname <input name="public_hostname" placeholder="app.example.com" required></label>
+          <label>Allowed source IPv4 CIDR <input name="workload_source" placeholder="192.0.2.0/24" required><small>0.0.0.0/0 allows all IPv4 sources.</small></label>
+          <label>BIG-IP listener port <input name="workload_port" value="auto" required><small>Use auto or a port in the environment's external security-group range.</small></label>
+          <label>Workload type
+            <select name="workload_type">
+              <option value="pool">Existing IPv4 or DNS pool</option>
+              <option value="routes">Path-based routes to existing backends</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset id="pool-settings">
+        <legend>Pool settings</legend>
+        <label>Client TLS
+          <select name="ssl_mode">
+            <option value="offload">Terminate TLS on BIG-IP</option>
+            <option value="passthrough">TLS passthrough to backend</option>
+          </select>
+        </label>
+        <p>For EKS, enter the ingress load balancer DNS name or reachable node addresses as pool members. For Docker or Docker Swarm, enter the reachable host or service address and published port. BIG-IP must be able to reach each backend; the picker does not deploy containers or configure Swarm.</p>
+        <p>For Elastic Beanstalk, use the environment's load balancer DNS name and listener port, or a reachable instance address and port for a single-instance environment. Do not use a hostname that points back to F5; this would create a routing loop. For HTTPS, the backend TLS hostname must match its certificate, which BIG-IP must trust.</p>
+        <p>Offload requires a BIG-IP client SSL profile matching the public hostname. For passthrough, the backend presents the public certificate.</p>
+        <fieldset id="offload-settings" class="nested">
+          <legend>BIG-IP to backend</legend>
+          <div class="fields">
+            <label>Backend protocol
+              <select name="backend_protocol">
+                <option value="http">HTTP</option>
+                <option value="https-verify">HTTPS with certificate verification</option>
+                <option value="https-insecure">HTTPS without certificate verification</option>
+              </select>
+            </label>
+            <label id="tls-name-label">Backend TLS hostname <input name="backend_tls_name" placeholder="backend.example.com"><small>Must match the backend certificate when verification is enabled.</small></label>
+            <label id="ca-label">Backend CA bundle path (optional) <input name="backend_ca_file" placeholder="/Common/eks-backend-ca-bundle.crt"><small>For a self-signed certificate, add it to a trusted BIG-IP bundle. Leave blank for /Common/ca-bundle.crt.</small></label>
+            <label>Backend Host header (optional) <input name="backend_host" placeholder="backend.example.com"></label>
+          </div>
+        </fieldset>
+        <label>Existing BIG-IP health monitor
+          <select name="monitor_type"><option value="tcp">TCP</option><option value="http">HTTP</option><option value="https">HTTPS</option></select>
+        </label>
+        <div id="members"></div>
+        <button type="button" data-add="members">Add pool member</button>
+      </fieldset>
+      <fieldset id="route-settings" hidden disabled>
+        <legend>Path routes</legend>
+        <p>Routes terminate client TLS and use verified HTTPS. Add exactly one default route with path /.</p>
+        <div id="routes"></div>
+        <button type="button" data-add="routes">Add route</button>
+      </fieldset>
+      <button type="submit">Preview YAML</button>
+      <p id="error" role="alert" hidden></p>
+    </form>
+    <section id="result" hidden><h2>Workload YAML</h2><pre id="preview"></pre></section>
+    <button type="button" id="download" disabled>Download YAML</button>
+  </main>
+  <template id="members-row">
+    <fieldset class="nested" data-row>
+      <legend>Pool member</legend>
+      <div class="fields">
+        <label>Name <input name="name" required></label>
+        <label>IPv4 or DNS hostname <input name="address" required></label>
+        <label>Port <input name="port" type="number" min="1" max="65535" required></label>
+      </div>
+      <button type="button" data-remove>Remove pool member</button>
+    </fieldset>
+  </template>
+  <template id="routes-row">
+    <fieldset class="nested" data-row>
+      <legend>Route</legend>
+      <div class="fields">
+        <label>Name <input name="name" required></label>
+        <label>Path prefix <input name="path_prefix" required placeholder="/"></label>
+        <label>IPv4 or DNS hostname <input name="address" required></label>
+        <label>Port <input name="port" type="number" min="1" max="65535" value="443" required></label>
+        <label>Backend TLS hostname <input name="tls_name" required></label>
+        <label>Backend Host header (optional) <input name="backend_host"></label>
+      </div>
+      <button type="button" data-remove>Remove route</button>
+    </fieldset>
+  </template>
+</body>
+</html>

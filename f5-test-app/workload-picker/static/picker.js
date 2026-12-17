@@ -13,6 +13,15 @@ const tlsName = form.elements.namedItem("pool_tls_name");
 const monitor = form.elements.namedItem("monitor");
 const download = document.querySelector("#download");
 let revision = 0;
+let downloadUrl = null;
+let downloadFilename = "";
+
+document.querySelector("#cloud").addEventListener("change", (event) => {
+  const isAws = event.target.value === "aws";
+  document.querySelector("#azure-picker").hidden = isAws;
+  document.querySelector("#aws-picker").hidden = !isAws;
+  invalidatePreview();
+});
 
 function toggleFieldset(fieldset, enabled) {
   fieldset.hidden = !enabled;
@@ -73,10 +82,11 @@ function addRow(list, defaults = {}) {
 
 function invalidatePreview() {
   revision += 1;
-  if (download.hasAttribute("href")) {
-    URL.revokeObjectURL(download.href);
-    download.removeAttribute("href");
+  if (downloadUrl) {
+    URL.revokeObjectURL(downloadUrl);
+    downloadUrl = null;
   }
+  download.disabled = true;
   result.hidden = true;
   errorMessage.hidden = true;
 }
@@ -134,8 +144,9 @@ form.addEventListener("submit", async (event) => {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
     if (submittedRevision !== revision) return;
-    download.href = URL.createObjectURL(new Blob([body.yaml], {type: "application/yaml"}));
-    download.download = body.filename;
+    downloadUrl = URL.createObjectURL(new Blob([body.yaml], {type: "application/yaml"}));
+    downloadFilename = body.filename;
+    download.disabled = false;
     document.querySelector("#preview").textContent = body.yaml;
     result.hidden = false;
     document.querySelector("#result-title").focus();
@@ -145,6 +156,14 @@ form.addEventListener("submit", async (event) => {
     errorMessage.hidden = false;
     errorMessage.focus();
   }
+});
+
+download.addEventListener("click", () => {
+  if (!downloadUrl) return;
+  const link = document.createElement("a");
+  link.href = downloadUrl;
+  link.download = downloadFilename;
+  link.click();
 });
 
 addRow(members);
