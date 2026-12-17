@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AWS workload picker</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='picker.css') }}">
+  <script defer src="{{ url_for('static', filename='validation.js') }}"></script>
   <script defer src="{{ url_for('static', filename='aws.js') }}"></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
         <div class="fields">
           <label>Workload name <input name="workload_name" placeholder="my-app" required></label>
           <label>Public hostname <input name="public_hostname" placeholder="app.example.com" required></label>
-          <label>Allowed source IPv4 CIDR <input name="workload_source" placeholder="192.0.2.0/24" required><small>0.0.0.0/0 allows all IPv4 sources.</small></label>
+          <label>Allowed client source IPv4 CIDR <input name="workload_source" placeholder="192.0.2.0/24" required><small>0.0.0.0/0 allows all IPv4 sources.</small></label>
           <label>BIG-IP listener port <input name="workload_port" value="auto" required><small>Use auto or a port in the environment's external security-group range.</small></label>
           <label>Workload type
             <select name="workload_type">
@@ -50,7 +51,7 @@
             </label>
             <label id="tls-name-label">Backend TLS hostname <input name="backend_tls_name" placeholder="backend.example.com"><small>Must match the backend certificate when verification is enabled.</small></label>
             <label id="ca-label">Backend CA bundle path (optional) <input name="backend_ca_file" placeholder="/Common/eks-backend-ca-bundle.crt"><small>For a self-signed certificate, add it to a trusted BIG-IP bundle. Leave blank for /Common/ca-bundle.crt.</small></label>
-            <label>Backend Host header (optional) <input name="backend_host" placeholder="backend.example.com"></label>
+            <label>Backend header (HTTP Host, optional) <input name="backend_header" placeholder="backend.example.com"></label>
           </div>
         </fieldset>
         <label>Existing BIG-IP health monitor
@@ -76,8 +77,8 @@
       <legend>Pool member</legend>
       <div class="fields">
         <label>Name <input name="name" required></label>
-        <label>IPv4 or DNS hostname <input name="address" required></label>
-        <label>Port <input name="port" type="number" min="1" max="65535" required></label>
+        <label>Backend IPv4 or DNS hostname <input name="address" required></label>
+        <label>Backend port <input name="port" type="number" min="1" max="65535" required></label>
       </div>
       <button type="button" data-remove>Remove pool member</button>
     </fieldset>
@@ -88,10 +89,10 @@
       <div class="fields">
         <label>Name <input name="name" required></label>
         <label>Path prefix <input name="path_prefix" required placeholder="/"></label>
-        <label>IPv4 or DNS hostname <input name="address" required></label>
-        <label>Port <input name="port" type="number" min="1" max="65535" value="443" required></label>
+        <label>Backend IPv4 or DNS hostname <input name="address" required></label>
+        <label>Backend port <input name="port" type="number" min="1" max="65535" value="443" required></label>
         <label>Backend TLS hostname <input name="tls_name" required></label>
-        <label>Backend Host header (optional) <input name="backend_host"></label>
+        <label>Backend header (HTTP Host, optional) <input name="backend_header"></label>
       </div>
       <button type="button" data-remove>Remove route</button>
     </fieldset>

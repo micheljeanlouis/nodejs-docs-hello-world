@@ -6,11 +6,13 @@ const routes = document.querySelector("#routes");
 const result = document.querySelector("#result");
 const error = document.querySelector("#error");
 const download = document.querySelector("#download");
+form.noValidate = true;
 let revision = 0;
 let downloadUrl = null;
 let downloadFilename = "";
 
 function invalidate() {
+  fieldValidation.clear(form);
   revision += 1;
   if (downloadUrl) {
     URL.revokeObjectURL(downloadUrl);
@@ -78,6 +80,7 @@ function collectRows(list) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   invalidate();
+  if (!fieldValidation.native(form)) return;
   const submittedRevision = revision;
   const values = Object.fromEntries(new FormData(form));
   values.cloud = "aws";
@@ -92,8 +95,11 @@ form.addEventListener("submit", async event => {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(values)
     });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
     if (submittedRevision !== revision) return;
+    if (!response.ok) {
+      if (fieldValidation.server(form, body)) return;
+      throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
+    }
     downloadUrl = URL.createObjectURL(new Blob([body.yaml], {type: "application/yaml"}));
     downloadFilename = body.filename;
     download.disabled = false;

@@ -18,6 +18,12 @@ AZURE = {
     "dns_subscription": "00000000-0000-0000-0000-000000000001",
     "azure_tls_name": "test-app.example.net",
 }
+ENDPOINT_ID = "/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/spoke/providers/Microsoft.Network/privateEndpoints/app-endpoint"
+DNS_TARGET = {
+    "dns_zone": "privatelink.azurewebsites.net",
+    "dns_target_subscription": "00000000-0000-0000-0000-000000000003",
+    "dns_target_group": "hub-dns",
+}
 MEMBERS = [
     {"name": "docker-01", "address": "192.0.2.10", "port": "8443"},
     {"name": "docker-02", "address": "192.0.2.11", "port": "8443"},
@@ -111,6 +117,43 @@ class PickerTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(message, response.get_json()["error"])
 
+    def test_named_route_backends_use_existing_fqdn_schema(self):
+        routes = [DEFAULT_ROUTE]
+        for kind in ("storage", "aci", "container_app"):
+            routes.append({**FILES_ROUTE, "name": kind.replace("_", "-"),
+                           "path_prefix": f"/{kind}", "backend_type": kind,
+                           "fqdn": f"{kind.replace('_', '-')}.example.net"})
+        application = self.workload("routes", "multi_webapp", routes=routes)
+        for route, kind in zip(application["routes"][1:], ("storage", "aci", "container_app")):
+            self.assertEqual(route["backend"], {
+                "type": "fqdn", "fqdn": f"{kind.replace('_', '-')}.example.net", "port": 443,
+            })
+
+    def test_private_dns_source_choices_on_application_and_routes(self):
+        endpoint = {"dns_source": "private_endpoint", "private_endpoint_id": ENDPOINT_ID, **DNS_TARGET}
+        application = self.workload("container_app", "container_app", **{**AZURE, **endpoint})
+        self.assertEqual(application["private_dns"], {
+            "source": "private_endpoint", "private_endpoint_id": ENDPOINT_ID,
+            "zone_name": DNS_TARGET["dns_zone"], "resource_group": DNS_TARGET["dns_target_group"],
+            "target_subscription_id": DNS_TARGET["dns_target_subscription"],
+        })
+        dns_zone = {"dns_source": "dns_zone", "dns_group": "source-rg", "dns_subscription": AZURE["dns_subscription"],
+                    "dns_source_record": "environment", **DNS_TARGET}
+        routes = [{**DEFAULT_ROUTE, **endpoint}, {**FILES_ROUTE, **dns_zone}, {**FILES_ROUTE, "name": "external",
+                  "path_prefix": "/external", "dns_source": "none"}]
+        result = self.workload("routes", "multi_webapp", routes=routes)
+        self.assertEqual(result["routes"][0]["backend"]["private_dns"]["private_endpoint_id"], ENDPOINT_ID)
+        self.assertEqual(result["routes"][1]["backend"]["private_dns"]["source_record_name"], "environment")
+        self.assertEqual(result["routes"][2]["backend"]["private_dns"], {"enabled": False})
+        invalid = self.generate("routes", routes=[{**DEFAULT_ROUTE, **endpoint, "private_endpoint_id": "invalid"}])
+        self.assertEqual((invalid.status_code, invalid.get_json()["field"]), (400, "private_endpoint_id"))
+
+    def test_validation_identifies_fields_and_rows(self):
+        result = self.generate("routes", routes=[DEFAULT_ROUTE, {**FILES_ROUTE, "fqdn": "https://invalid"}])
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual((result.get_json()["field"], result.get_json()["section"], result.get_json()["index"]),
+                         ("fqdn", "routes", 1))
+
     def test_invalid_port_and_legacy_do_not_generate_yaml(self):
         for kind, fields in (
             ("legacy", {}),
@@ -148,7 +191,7 @@ class PickerTest(unittest.TestCase):
             "type": "pool", "public_hostname": "public.example.com", "ssl_mode": "offload",
             "monitor_type": "https", "backend_tls": True, "backend_tls_verify": True,
             "backend_tls_name": "backend.example.net", "backend_ca_file": "/Common/eks-ca.crt",
-            "backend_host": "backend.example.net",
+            "backend_header": "backend.example.net",
             "pool_members": [{"name": "eks-ingress", "address": "ingress.example.net", "port": 443}],
         })
         self.assertNotIn("location", workload)

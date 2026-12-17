@@ -32,6 +32,15 @@ cd workload-picker
 ```
 
 Open http://127.0.0.1:8081/. Google Cloud is not yet supported.
+Azure paths can target Web Apps, Storage, Container Instances, Container Apps,
+or HTTPS hostnames. For private DNS, choose either a source zone or a private
+endpoint ID and specify the hub DNS destination; FQDN routes may also use an
+already-resolvable address. AWS backends use `backend_header` for an optional
+HTTP Host header. Field validation appears above the relevant input.
+
+The generated YAML must be reviewed and run separately with the corresponding
+Azure or AWS workload playbooks. The picker does not discover resources or
+configure cloud networking, DNS, certificates, or authentication.
 
 ## Deployed test environment
 

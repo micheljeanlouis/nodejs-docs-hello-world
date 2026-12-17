@@ -12,6 +12,7 @@ const poolProtocol = form.elements.namedItem("pool_protocol");
 const tlsName = form.elements.namedItem("pool_tls_name");
 const monitor = form.elements.namedItem("monitor");
 const download = document.querySelector("#download");
+form.noValidate = true;
 let revision = 0;
 let downloadUrl = null;
 let downloadFilename = "";
@@ -55,7 +56,22 @@ function showPoolSettings() {
 function showRouteBackend(row) {
   const type = row.querySelector("[name=backend_type]").value;
   for (const fieldset of row.querySelectorAll("[data-backend]")) {
-    toggleFieldset(fieldset, fieldset.dataset.backend === type);
+    toggleFieldset(fieldset, fieldset.dataset.backend === (type === "webapp" ? "webapp" : "fqdn"));
+  }
+  const source = row.querySelector("[name=dns_source]");
+  const none = source.querySelector('[value="none"]');
+  none.disabled = type === "webapp";
+  none.hidden = none.disabled;
+  if (none.disabled && source.value === "none") source.value = "dns_zone";
+  showDnsSettings(row);
+}
+
+function showDnsSettings(scope) {
+  const source = scope.querySelector("[name=dns_source]").value;
+  const target = scope.querySelector("[data-dns-enabled]");
+  if (target) toggleFieldset(target, source !== "none");
+  for (const fieldset of scope.querySelectorAll("[data-dns-source]")) {
+    toggleFieldset(fieldset, fieldset.dataset.dnsSource === source);
   }
 }
 
@@ -81,6 +97,7 @@ function addRow(list, defaults = {}) {
 }
 
 function invalidatePreview() {
+  fieldValidation.clear(form);
   revision += 1;
   if (downloadUrl) {
     URL.revokeObjectURL(downloadUrl);
@@ -96,6 +113,7 @@ form.addEventListener("change", (event) => {
   if (event.target === workloadType) showWorkload();
   if (event.target === poolProtocol || event.target === sslMode) showPoolSettings();
   if (event.target.name === "backend_type") showRouteBackend(event.target.closest("[data-row]"));
+  if (event.target.name === "dns_source") showDnsSettings(event.target.closest("[data-dns-scope]"));
   invalidatePreview();
 });
 
@@ -128,6 +146,7 @@ function collectFields(scope, include) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   invalidatePreview();
+  if (!fieldValidation.native(form)) return;
   const submittedRevision = revision;
   const values = collectFields(form, (field) => !field.closest("[data-row]"));
   if (values.workload_type === "ip_pool") values.members = Array.from(members.children, (row) => collectFields(row, () => true));
@@ -142,8 +161,11 @@ form.addEventListener("submit", async (event) => {
       throw new Error(`YAML generation failed (HTTP ${response.status}).`);
     }
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
     if (submittedRevision !== revision) return;
+    if (!response.ok) {
+      if (fieldValidation.server(form, body)) return;
+      throw new Error(body.error || `YAML generation failed (HTTP ${response.status}).`);
+    }
     downloadUrl = URL.createObjectURL(new Blob([body.yaml], {type: "application/yaml"}));
     downloadFilename = body.filename;
     download.disabled = false;
@@ -168,5 +190,6 @@ download.addEventListener("click", () => {
 
 addRow(members);
 addRow(routes, {name: "default", path_prefix: "/"});
+showDnsSettings(document.querySelector("#application-dns"));
 showPoolSettings();
 showWorkload();

@@ -3,12 +3,14 @@
 !workload-picker/requirements.txt
 !workload-picker/app.py
 !workload-picker/aws_picker.py
+!workload-picker/validation.py
 !workload-picker/templates/
 !workload-picker/templates/index.html
 !workload-picker/templates/aws.html
 !workload-picker/static/
 !workload-picker/static/picker.js
 !workload-picker/static/aws.js
+!workload-picker/static/validation.js
 !workload-picker/static/picker.css
 !workload-picker/workload_templates/
 !workload-picker/workload_templates/*.yaml
